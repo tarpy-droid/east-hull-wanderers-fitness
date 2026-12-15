@@ -265,9 +265,10 @@ function App() {
     if (!db || !isAdmin) return;
     const next = !runner.starting11Badge;
     try {
-      await updateDoc(doc(db, "runners", runner.id), { starting11Badge: next });
-      setAllRunners(current => current.map(item => item.id === runner.id ? { ...item, starting11Badge: next } : item));
-      setSelectedAdminRunner(current => current?.id === runner.id ? { ...current, starting11Badge: next } : current);
+      const badgeAwardedAt = next ? new Date().toISOString().slice(0, 10) : null;
+      await updateDoc(doc(db, "runners", runner.id), { starting11Badge: next, starting11BadgeDate: badgeAwardedAt });
+      setAllRunners(current => current.map(item => item.id === runner.id ? { ...item, starting11Badge: next, starting11BadgeDate: badgeAwardedAt } : item));
+      setSelectedAdminRunner(current => current?.id === runner.id ? { ...current, starting11Badge: next, starting11BadgeDate: badgeAwardedAt } : current);
       setNotice(`${runner.name}: Starting 11 badge ${next ? "awarded" : "revoked"}.`);
     } catch (error) { setNotice(`Could not update badge: ${error.message}`); }
   }
@@ -669,6 +670,40 @@ function App() {
   ).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
   const publicRunnerKm = publicRunnerResults.reduce((sum, row) => sum + (Number(row.distanceKm) || 0), 0);
   const publicRunnerStarting11 = Boolean(selectedPublicRunner && (selectedPublicRunner.starting11Badge || allRunners.find(r => r.id === selectedPublicRunner.id)?.starting11Badge));
+  const chronologicalPublicResults = publicRunnerResults.slice().sort((a,b) => String(a.date).localeCompare(String(b.date)));
+  const dateForAchievement = (predicate, cumulative = false) => {
+    let running = [];
+    for (const result of chronologicalPublicResults) {
+      running.push(result);
+      if (predicate(running, result)) return result.date || null;
+    }
+    return null;
+  };
+  const publicAchievementList = [
+    { title: "Starting 11", desc: "Club-awarded recognition badge", earned: publicRunnerStarting11, date: selectedPublicRunner?.starting11BadgeDate || null },
+    { title: "First Activity", desc: "Log your first club activity", earned: publicRunnerResults.length >= 1, date: dateForAchievement(list => list.length >= 1) },
+    { title: "Active 5", desc: "Log five club activities", earned: publicRunnerResults.length >= 5, date: dateForAchievement(list => list.length >= 5) },
+    { title: "Active 10", desc: "Log ten club activities", earned: publicRunnerResults.length >= 10, date: dateForAchievement(list => list.length >= 10) },
+    { title: "25 km Club", desc: "Complete 25 km across activities", earned: publicRunnerKm >= 25, date: dateForAchievement(list => list.reduce((sum,r) => sum + (Number(r.distanceKm)||0),0) >= 25) },
+    { title: "50 km Club", desc: "Complete 50 km across activities", earned: publicRunnerKm >= 50, date: dateForAchievement(list => list.reduce((sum,r) => sum + (Number(r.distanceKm)||0),0) >= 50) },
+    { title: "100 km Club", desc: "Complete 100 km across activities", earned: publicRunnerKm >= 100, date: dateForAchievement(list => list.reduce((sum,r) => sum + (Number(r.distanceKm)||0),0) >= 100) },
+    ...["Running", "Cycling", "Walking"].flatMap(activity => {
+      const list = chronologicalPublicResults.filter(r => (r.activity || "Running") === activity);
+      const countDate = n => { let count=0; for (const r of chronologicalPublicResults) if ((r.activity||"Running")===activity && ++count>=n) return r.date||null; return null; };
+      const kmDate = threshold => { let km=0; for (const r of chronologicalPublicResults) if ((r.activity||"Running")===activity) { km += Number(r.distanceKm)||0; if (km>=threshold) return r.date||null; } return null; };
+      const pb = list.length ? list.reduce((best,r) => Number(r.timeSeconds)>0 && Number(r.timeSeconds)<Number(best.timeSeconds) ? r : best, list[0]) : null;
+      return [
+        { title: `First ${activity}`, desc: `Log your first ${activity.toLowerCase()} activity`, earned: list.length>=1, date: countDate(1) },
+        { title: `5 ${activity} Club`, desc: `Log five ${activity.toLowerCase()} activities`, earned: list.length>=5, date: countDate(5) },
+        { title: `10 km ${activity} Total`, desc: `Complete 10 km of ${activity.toLowerCase()}`, earned: list.reduce((sum,r)=>sum+(Number(r.distanceKm)||0),0)>=10, date: kmDate(10) },
+        { title: `${activity} Personal Best`, desc: `Best recorded ${activity.toLowerCase()} time`, earned: Boolean(pb), date: pb?.date || null },
+        { title: `25 km ${activity} Total`, desc: `Complete 25 km of ${activity.toLowerCase()}`, earned: list.reduce((sum,r)=>sum+(Number(r.distanceKm)||0),0)>=25, date: kmDate(25) },
+        { title: `50 km ${activity} Total`, desc: `Complete 50 km of ${activity.toLowerCase()}`, earned: list.reduce((sum,r)=>sum+(Number(r.distanceKm)||0),0)>=50, date: kmDate(50) },
+        { title: `20 ${activity} Club`, desc: `Log twenty ${activity.toLowerCase()} activities`, earned: list.length>=20, date: countDate(20) }
+      ];
+    })
+  ];
+
   const progressData = profileResults.slice().reverse().map((row, index) => ({
     run: index + 1, date: row.date, time: Number(row.timeSeconds) || 0, km: Number(row.distanceKm) || 0
   }));
@@ -908,7 +943,7 @@ function App() {
                         )}
                       </td>
 
-                      <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName} <span className="arrow">· View profile ↗</span></button></td>
+                      <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName}</button></td>
                       <td>{row.group}</td>
                       <td className="time">{fmt(row.timeSeconds)}</td>
                       <td>{Number(row.distanceKm || 2).toFixed(1)} km</td>
@@ -940,21 +975,25 @@ function App() {
               <div className="summary-stat"><span>Total distance</span><strong>{publicRunnerKm.toFixed(1)} km</strong></div>
               <div className="summary-stat"><span>Activities</span><strong>{[...new Set(publicRunnerResults.map(r => r.activity || "Running"))].join(", ") || "—"}</strong></div>
             </div>
-            <h3><Award size={18}/> Achievement badges</h3>
-            <div className="achievement-grid">
-              <div className={`achievement ${publicRunnerStarting11 ? "earned" : ""}`}><Award size={20}/><strong>Starting 11</strong><span>Club-awarded recognition badge</span><small>{publicRunnerStarting11 ? "Unlocked" : "Not yet awarded"}</small></div>
-              <div className={`achievement ${publicRunnerResults.length >= 1 ? "earned" : ""}`}><Award size={20}/><strong>First Activity</strong><span>Log your first club activity</span><small>{publicRunnerResults.length >= 1 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerResults.length >= 5 ? "earned" : ""}`}><Award size={20}/><strong>Active 5</strong><span>Log five club activities</span><small>{publicRunnerResults.length >= 5 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerKm >= 25 ? "earned" : ""}`}><Award size={20}/><strong>25 km Club</strong><span>Complete 25 km across activities</span><small>{publicRunnerKm >= 25 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerKm >= 50 ? "earned" : ""}`}><Award size={20}/><strong>50 km Club</strong><span>Complete 50 km across activities</span><small>{publicRunnerKm >= 50 ? "Unlocked" : "Not yet earned"}</small></div>
-            </div>
             {isAdmin && selectedPublicRunner.id && <section className="admin-summary"><h3>Admin badge control</h3><button className={publicRunnerStarting11 ? "outline" : "primary"} type="button" onClick={() => toggleStarting11({ ...selectedPublicRunner, starting11Badge: publicRunnerStarting11 })}>{publicRunnerStarting11 ? "Revoke Starting 11 badge" : "Award Starting 11 badge"}</button></section>}
             <h3><CalendarDays size={18}/> Activity history</h3>
             <div className="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Time</th><th>Distance</th></tr></thead><tbody>
               {publicRunnerResults.map(row => <tr key={row.id}><td>{row.date}</td><td>{row.activity || "Running"}</td><td className="time">{fmt(row.timeSeconds)}</td><td>{Number(row.distanceKm || 2).toFixed(1)} km</td></tr>)}
               {!publicRunnerResults.length && <tr><td colSpan="4" className="empty">No results recorded for this runner yet.</td></tr>}
             </tbody></table></div>
-          </section>
+          
+            <h3><Award size={18}/> Achievement badges</h3>
+            <div className="achievement-grid">
+              {publicAchievementList.map(badge => <div className={`achievement ${badge.earned ? "earned" : ""}`} key={badge.title}><Award size={20}/><strong>{badge.title}</strong><span>{badge.desc}</span><small>{badge.earned ? (badge.date ? `Earned ${badge.date}` : "Unlocked") : "Not yet earned"}</small></div>)}
+            </div>
+            
+              <div className={`achievement ${publicRunnerResults.length >= 1 ? "earned" : ""}`}><Award size={20}/><strong>First Activity</strong><span>Log your first club activity</span><small>{publicRunnerResults.length >= 1 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerResults.length >= 5 ? "earned" : ""}`}><Award size={20}/><strong>Active 5</strong><span>Log five club activities</span><small>{publicRunnerResults.length >= 5 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerKm >= 25 ? "earned" : ""}`}><Award size={20}/><strong>25 km Club</strong><span>Complete 25 km across activities</span><small>{publicRunnerKm >= 25 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerKm >= 50 ? "earned" : ""}`}><Award size={20}/><strong>50 km Club</strong><span>Complete 50 km across activities</span><small>{publicRunnerKm >= 50 ? "Unlocked" : "Not yet earned"}</small></div>
+            </div>
+            
+</section>
         )}
 
         {page === "login" && (
@@ -1195,7 +1234,7 @@ function App() {
                       {myResults.map(row => (
                         <tr key={row.id}>
                           <td>{row.date}</td>
-                          <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName} <span className="arrow">· View profile ↗</span></button></td>
+                          <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName}</button></td>
                           <td>{row.group}</td>
                           <td className="time">
                             {fmt(row.timeSeconds)}
@@ -1297,7 +1336,7 @@ function App() {
               <p>Click a runner name to open their individual profile, achievements and result history. Starting 11 is awarded as a profile achievement badge.</p>
               <button className="outline" type="button" onClick={() => refreshRunners().then(() => setNotice("Runner list refreshed.")).catch(error => setNotice(error.message))}>Refresh runner list</button>
               <div className="table-wrap"><table><thead><tr><th>Runner</th><th>Group</th><th>Type</th><th>Actions</th></tr></thead><tbody>
-                {allRunners.map(runner => <tr key={runner.id}><td><button className="text-button" type="button" onClick={() => openPlayerProfile(runner)}>{runner.name} <span className="arrow">· View profile ↗</span></button></td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className="outline" type="button" onClick={() => openPlayerProfile(runner)}>View profile</button> <button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
+                {allRunners.map(runner => <tr key={runner.id}><td><button className="text-button" type="button" onClick={() => openPlayerProfile(runner)}>{runner.name}</button></td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
                 {!allRunners.length && <tr><td colSpan="4" className="empty">{runnerLoadError ? `Could not load runner profiles: ${runnerLoadError}. Check Firestore rules allow your admin account to read runners.` : "No runner profiles loaded. Press Refresh runner list."}</td></tr>}
               </tbody></table></div>
               {selectedAdminRunner && <div className="profile-action runner-public-profile"><h2>{selectedAdminRunner.name}</h2><p>Runner profile · {selectedAdminRunner.group || "Not assigned"} · {selectedAdminRunner.isAdultRunner ? "Adult runner" : "Junior runner"}</p><h3>Achievement badges</h3><div className="achievement-grid"><div className={`achievement ${selectedAdminRunner.starting11Badge ? "earned" : ""}`}><Award size={20}/><strong>Starting 11</strong><span>Club-awarded recognition badge</span><small>{selectedAdminRunner.starting11Badge ? "Unlocked" : "Not yet awarded"}</small></div></div><button className={selectedAdminRunner.starting11Badge ? "outline" : "primary"} type="button" onClick={() => toggleStarting11(selectedAdminRunner)}>{selectedAdminRunner.starting11Badge ? "Revoke Starting 11 badge" : "Award Starting 11 badge"}</button><h3>Result history</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Time</th><th>Distance</th></tr></thead><tbody>{rows.filter(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)).map(r => <tr key={r.id}><td>{r.date}</td><td>{r.activity || "Running"}</td><td>{fmt(r.timeSeconds)}</td><td>{r.distanceKm || 2} km</td></tr>)}{!rows.some(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)) && <tr><td colSpan="4">No results recorded for this runner.</td></tr>}</tbody></table></div><button className="outline" type="button" onClick={() => setSelectedAdminRunner(null)}>Close runner profile</button></div>}
