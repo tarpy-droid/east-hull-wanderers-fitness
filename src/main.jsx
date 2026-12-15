@@ -168,6 +168,14 @@ function App() {
   const [children, setChildren] = useState([]);
   const [allRunners, setAllRunners] = useState([]);
   const [selectedAdminRunner, setSelectedAdminRunner] = useState(null);
+  const [selectedPublicRunner, setSelectedPublicRunner] = useState(null);
+  const openPlayerProfile = (runner) => {
+    if (!runner) return;
+    setSelectedPublicRunner({ ...runner, name: runner.name || runner.runnerName });
+    setSelectedAdminRunner(isAdmin ? runner : null);
+    setPage("player");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const [runnerLoadError, setRunnerLoadError] = useState("");
   const [coachGroup, setCoachGroup] = useState("Under 9s");
   const [childTimes, setChildTimes] = useState({});
@@ -655,6 +663,12 @@ function App() {
     { title: "50 km Club", desc: "Complete 50 km across all activities", earned: profileKm >= 50 },
     { title: "100 km Club", desc: "Complete 100 km across all activities", earned: profileKm >= 100 }
   ];
+  const publicRunnerResults = selectedPublicRunner ? rows.filter(row =>
+    (selectedPublicRunner.id && row.runnerId === selectedPublicRunner.id) ||
+    row.runnerName === selectedPublicRunner.name
+  ).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+  const publicRunnerKm = publicRunnerResults.reduce((sum, row) => sum + (Number(row.distanceKm) || 0), 0);
+  const publicRunnerStarting11 = Boolean(selectedPublicRunner && (selectedPublicRunner.starting11Badge || allRunners.find(r => r.id === selectedPublicRunner.id)?.starting11Badge));
   const progressData = profileResults.slice().reverse().map((row, index) => ({
     run: index + 1, date: row.date, time: Number(row.timeSeconds) || 0, km: Number(row.distanceKm) || 0
   }));
@@ -894,7 +908,7 @@ function App() {
                         )}
                       </td>
 
-                      <td>{row.runnerName}</td>
+                      <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName} <span className="arrow">· View profile ↗</span></button></td>
                       <td>{row.group}</td>
                       <td className="time">{fmt(row.timeSeconds)}</td>
                       <td>{Number(row.distanceKm || 2).toFixed(1)} km</td>
@@ -912,6 +926,34 @@ function App() {
                 </tbody>
               </table>
             </div>
+          </section>
+        )}
+
+        {page === "player" && selectedPublicRunner && (
+          <section className="content-panel player-profile-page">
+            <button className="outline" type="button" onClick={() => setPage(isAdmin ? "admin" : "results")}>← Back</button>
+            <span className="eyebrow">EAST HULL WANDERERS FITNESS · RUNNER PROFILE</span>
+            <h2>{selectedPublicRunner.name}</h2>
+            <p>{selectedPublicRunner.group || "Club runner"} · Individual activity profile</p>
+            <div className="runner-summary">
+              <div className="summary-stat"><span>Activities logged</span><strong>{publicRunnerResults.length}</strong></div>
+              <div className="summary-stat"><span>Total distance</span><strong>{publicRunnerKm.toFixed(1)} km</strong></div>
+              <div className="summary-stat"><span>Activities</span><strong>{[...new Set(publicRunnerResults.map(r => r.activity || "Running"))].join(", ") || "—"}</strong></div>
+            </div>
+            <h3><Award size={18}/> Achievement badges</h3>
+            <div className="achievement-grid">
+              <div className={`achievement ${publicRunnerStarting11 ? "earned" : ""}`}><Award size={20}/><strong>Starting 11</strong><span>Club-awarded recognition badge</span><small>{publicRunnerStarting11 ? "Unlocked" : "Not yet awarded"}</small></div>
+              <div className={`achievement ${publicRunnerResults.length >= 1 ? "earned" : ""}`}><Award size={20}/><strong>First Activity</strong><span>Log your first club activity</span><small>{publicRunnerResults.length >= 1 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerResults.length >= 5 ? "earned" : ""}`}><Award size={20}/><strong>Active 5</strong><span>Log five club activities</span><small>{publicRunnerResults.length >= 5 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerKm >= 25 ? "earned" : ""}`}><Award size={20}/><strong>25 km Club</strong><span>Complete 25 km across activities</span><small>{publicRunnerKm >= 25 ? "Unlocked" : "Not yet earned"}</small></div>
+              <div className={`achievement ${publicRunnerKm >= 50 ? "earned" : ""}`}><Award size={20}/><strong>50 km Club</strong><span>Complete 50 km across activities</span><small>{publicRunnerKm >= 50 ? "Unlocked" : "Not yet earned"}</small></div>
+            </div>
+            {isAdmin && selectedPublicRunner.id && <section className="admin-summary"><h3>Admin badge control</h3><button className={publicRunnerStarting11 ? "outline" : "primary"} type="button" onClick={() => toggleStarting11({ ...selectedPublicRunner, starting11Badge: publicRunnerStarting11 })}>{publicRunnerStarting11 ? "Revoke Starting 11 badge" : "Award Starting 11 badge"}</button></section>}
+            <h3><CalendarDays size={18}/> Activity history</h3>
+            <div className="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Time</th><th>Distance</th></tr></thead><tbody>
+              {publicRunnerResults.map(row => <tr key={row.id}><td>{row.date}</td><td>{row.activity || "Running"}</td><td className="time">{fmt(row.timeSeconds)}</td><td>{Number(row.distanceKm || 2).toFixed(1)} km</td></tr>)}
+              {!publicRunnerResults.length && <tr><td colSpan="4" className="empty">No results recorded for this runner yet.</td></tr>}
+            </tbody></table></div>
           </section>
         )}
 
@@ -1153,7 +1195,7 @@ function App() {
                       {myResults.map(row => (
                         <tr key={row.id}>
                           <td>{row.date}</td>
-                          <td>{row.runnerName}</td>
+                          <td><button className="text-button" type="button" onClick={() => openPlayerProfile({ name: row.runnerName, id: row.runnerId || null, group: row.group })}>{row.runnerName} <span className="arrow">· View profile ↗</span></button></td>
                           <td>{row.group}</td>
                           <td className="time">
                             {fmt(row.timeSeconds)}
@@ -1255,7 +1297,7 @@ function App() {
               <p>Click a runner name to open their individual profile, achievements and result history. Starting 11 is awarded as a profile achievement badge.</p>
               <button className="outline" type="button" onClick={() => refreshRunners().then(() => setNotice("Runner list refreshed.")).catch(error => setNotice(error.message))}>Refresh runner list</button>
               <div className="table-wrap"><table><thead><tr><th>Runner</th><th>Group</th><th>Type</th><th>Actions</th></tr></thead><tbody>
-                {allRunners.map(runner => <tr key={runner.id}><td><button className="text-button" type="button" onClick={() => setSelectedAdminRunner(runner)}>{runner.name}</button></td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className="outline" type="button" onClick={() => setSelectedAdminRunner(runner)}>Manage</button> <button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
+                {allRunners.map(runner => <tr key={runner.id}><td><button className="text-button" type="button" onClick={() => openPlayerProfile(runner)}>{runner.name} <span className="arrow">· View profile ↗</span></button></td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className="outline" type="button" onClick={() => openPlayerProfile(runner)}>View profile</button> <button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
                 {!allRunners.length && <tr><td colSpan="4" className="empty">{runnerLoadError ? `Could not load runner profiles: ${runnerLoadError}. Check Firestore rules allow your admin account to read runners.` : "No runner profiles loaded. Press Refresh runner list."}</td></tr>}
               </tbody></table></div>
               {selectedAdminRunner && <div className="profile-action runner-public-profile"><h2>{selectedAdminRunner.name}</h2><p>Runner profile · {selectedAdminRunner.group || "Not assigned"} · {selectedAdminRunner.isAdultRunner ? "Adult runner" : "Junior runner"}</p><h3>Achievement badges</h3><div className="achievement-grid"><div className={`achievement ${selectedAdminRunner.starting11Badge ? "earned" : ""}`}><Award size={20}/><strong>Starting 11</strong><span>Club-awarded recognition badge</span><small>{selectedAdminRunner.starting11Badge ? "Unlocked" : "Not yet awarded"}</small></div></div><button className={selectedAdminRunner.starting11Badge ? "outline" : "primary"} type="button" onClick={() => toggleStarting11(selectedAdminRunner)}>{selectedAdminRunner.starting11Badge ? "Revoke Starting 11 badge" : "Award Starting 11 badge"}</button><h3>Result history</h3><div className="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Time</th><th>Distance</th></tr></thead><tbody>{rows.filter(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)).map(r => <tr key={r.id}><td>{r.date}</td><td>{r.activity || "Running"}</td><td>{fmt(r.timeSeconds)}</td><td>{r.distanceKm || 2} km</td></tr>)}{!rows.some(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)) && <tr><td colSpan="4">No results recorded for this runner.</td></tr>}</tbody></table></div><button className="outline" type="button" onClick={() => setSelectedAdminRunner(null)}>Close runner profile</button></div>}
