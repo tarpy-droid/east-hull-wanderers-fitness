@@ -222,16 +222,15 @@ function App() {
           authPassword
         );
 
-        await setDoc(
-          doc(db, "users", credential.user.uid),
-          {
-            displayName: cleanName(displayName),
-            email: authEmail.toLowerCase(),
-            role: "parent",
-            childIds: [],
-            createdAt: new Date().toISOString()
-          }
-        );
+       await setDoc(
+  doc(db, "users", user.uid),
+  {
+    childIds: [...childIds, child.id],
+    email: user.email,
+    role: "parent"
+  },
+  { merge: true }
+);
       } else {
         credential = await signInWithEmailAndPassword(
           auth,
