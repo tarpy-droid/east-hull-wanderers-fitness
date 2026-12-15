@@ -1,8 +1,13 @@
-# east-hull-wanderers-fitness
+# East Hull Wanderers Fitness
 
-## Fitness achievements and distance entry update
+React + Vite + Firebase fitness portal for East Hull Wanderers.
 
-- Achievements are tracked independently for Running, Cycling and Walking.
-- Overall badges reward participation across activities and total distance.
-- Activity distance remains freely editable in kilometres, with 2 km as the default value.
-- Existing results without an activity field continue to count as Running.
+## Parent and child profiles
+
+Parent registration creates a parent account only; parents are not assigned to an age group automatically. After logging in, a parent can add one or more child runner profiles and select an age group for each child. Adults can optionally create their own runner profile later from the profile page.
+
+## Setup
+
+Install dependencies with `npm install`, then run `npm run dev`.
+
+Configure the Firebase client settings in `src/main.jsx` and deploy using the repository's GitHub Actions workflow.

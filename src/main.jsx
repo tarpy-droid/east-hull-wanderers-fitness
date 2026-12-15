@@ -35,6 +35,7 @@ import {
   UserRound,
   ShieldCheck,
   Footprints,
+  Bike,
   Activity,
   Award,
   CalendarDays
@@ -287,30 +288,16 @@ function App() {
           authPassword
         );
 
-        // Create the adult's own runner profile and parent account record together.
-        const runnerRef = doc(collection(db, "runners"));
-        const userRef = doc(db, "users", credential.user.uid);
-        const batch = writeBatch(db);
-
-        batch.set(runnerRef, {
-          name: cleanName(displayName),
-          group: myRunnerGroup,
-          accountUid: credential.user.uid,
-          parentUid: credential.user.uid,
-          isAdultRunner: true,
-          createdAt: new Date().toISOString()
-        });
-
-        batch.set(userRef, {
+        // Parent accounts are not assigned to an age group or runner profile.
+        // Age-group membership is created only when the parent adds a child.
+        await setDoc(doc(db, "users", credential.user.uid), {
           email: credential.user.email,
           displayName: cleanName(displayName),
-          ownRunnerId: runnerRef.id,
+          ownRunnerId: null,
           childIds: [],
           role: "parent",
           createdAt: new Date().toISOString()
         });
-
-        await batch.commit();
       } else {
         await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
       }
@@ -583,7 +570,9 @@ function App() {
 
   const totalKm = rows.reduce((sum, row) => sum + (Number(row.distanceKm) || 0), 0);
   const totalMinutes = rows.reduce((sum, row) => sum + ((Number(row.timeSeconds) || 0) / 60), 0);
-  const totalRuns = rows.length;
+  const totalRuns = rows.filter(row => (row.activity || "Running") === "Running").length;
+  const totalWalks = rows.filter(row => row.activity === "Walking").length;
+  const totalCycling = rows.filter(row => row.activity === "Cycling").length;
   const activeRunners = new Set(rows.map(row => row.runnerId || row.runnerUid || row.runnerName)).size;
   const profileResults = myResults.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const profilePB = profileResults.length ? Math.min(...profileResults.map(row => Number(row.timeSeconds) || Infinity)) : null;
@@ -726,7 +715,9 @@ function App() {
               <div><Footprints /><strong>{totalKm.toFixed(1)} km</strong><span>Total club distance</span></div>
               <div><Timer /><strong>{Math.round(totalMinutes)} mins</strong><span>Total activity time logged</span></div>
               <div><Activity /><strong>{totalRuns}</strong><span>Runs logged</span></div>
-              <div><Users /><strong>{activeRunners}</strong><span>Active runners</span></div>
+              <div><Footprints /><strong>{totalWalks}</strong><span>Walks logged</span></div>
+              <div><Bike /><strong>{totalCycling}</strong><span>Cycling activities</span></div>
+              <div><Users /><strong>{activeRunners}</strong><span>Active participants</span></div>
             </section>
             <section className="challenge-strip">
               <div><span className="eyebrow">CLUB CHALLENGE</span><h3>East Hull goes further</h3><p>Every activity adds to our shared club distance. Help us build the total together.</p></div>
@@ -888,8 +879,7 @@ function App() {
             </h2>
 
             <p>
-              Parents can register and manage their children's
-              running profiles.
+              Parents can create an account without joining an age group, then add their children and choose each child's group.
             </p>
 
             <form onSubmit={submitAuth}>
@@ -915,15 +905,7 @@ function App() {
                       required
                     />
                   </label>
-                  <label>
-                    Your Running Group
-                    <select
-                      value={myRunnerGroup}
-                      onChange={event => setMyRunnerGroup(event.target.value)}
-                    >
-                      {groups.map(group => <option key={group}>{group}</option>)}
-                    </select>
-                  </label>
+
                 </>
               )}
 
