@@ -178,7 +178,8 @@ function App() {
     "Runner Name,Group,Time\nExample Runner,Under 10s,10:42"
   );
 
-  const isAdmin = Boolean(user && admins.includes(user.email?.toLowerCase()));
+  const currentEmail = (user?.email || "").trim().toLowerCase();
+  const isAdmin = Boolean(currentEmail && admins.includes(currentEmail));
   const isCoach = Boolean(profile?.role === "coach" || profile?.role === "admin" || isAdmin);
 
   useEffect(() => {
@@ -628,7 +629,7 @@ function App() {
           <button onClick={() => setPage("results")}>Leaderboards</button>
           <button onClick={() => setPage("profile")}>My Profile</button>
 
-          {isAdmin && (
+          {user && (
             <button onClick={() => setPage("admin")}>
               Admin
             </button>
@@ -1152,7 +1153,18 @@ function App() {
           </section>
         )}
 
-        {page === "admin" && (
+        {page === "admin" && !isAdmin && (
+          <section className="content-panel">
+            <span className="eyebrow">CLUB ADMINISTRATION</span>
+            <h2>Admin access not recognised</h2>
+            <p>You are signed in as <strong>{currentEmail || "an account without an email address"}</strong>, but this build has not matched that address against the admin list.</p>
+            <p>Admin email list detected in this build: <strong>{admins.length ? "Yes" : "No"}</strong>.</p>
+            <p>If you are the club administrator, check the latest GitHub Actions build log and confirm the <code>VITE_ADMIN_EMAILS</code> repository variable was available during the build. Then redeploy and refresh this site.</p>
+            <button className="outline" type="button" onClick={() => setPage("home")}>Back to Home</button>
+          </section>
+        )}
+
+        {page === "admin" && isAdmin && (
           <section className="content-panel">
             <span className="eyebrow">CLUB ADMINISTRATION</span>
             <h2>Upload Weekly Results</h2>
