@@ -1,3 +1,4 @@
+
 {
   "name": "east-hull-wanderers-2k",
   "private": true,
@@ -16,7 +17,11 @@
     "recharts": "^2.15.1"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^6.0.7"
+    "@vitejs/plugin-react": "4.3.4",
+    "vite": "6.0.7",
+    "rollup": "4.70.2"
+  },
+  "overrides": {
+    "rollup": "4.70.2"
   }
 }
