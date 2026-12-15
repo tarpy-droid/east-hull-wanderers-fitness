@@ -4,7 +4,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isAdmin() {
       return signedIn() && request.auth.token.email in [
-        "REPLACE_WITH_ADMIN_EMAIL"
+        "REPLACE_WITH_YOUR_ADMIN_LOGIN_EMAIL"
       ];
     }
     match /users/{uid} {
