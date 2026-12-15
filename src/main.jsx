@@ -240,6 +240,38 @@ function App() {
     } catch (error) { setNotice(`Could not delete runner: ${error.message}`); }
   }
 
+  async function toggleStarting11(runner) {
+    if (!db || !isAdmin) return;
+    const next = !runner.starting11Badge;
+    try {
+      await updateDoc(doc(db, "runners", runner.id), { starting11Badge: next });
+      setAllRunners(current => current.map(item => item.id === runner.id ? { ...item, starting11Badge: next } : item));
+      setNotice(`${runner.name}: Starting 11 badge ${next ? "awarded" : "revoked"}.`);
+    } catch (error) { setNotice(`Could not update badge: ${error.message}`); }
+  }
+
+  async function editResult(result) {
+    if (!db || !isAdmin) return;
+    const timeText = window.prompt(`Correct time for ${result.runnerName} (mm:ss or seconds):`, fmt(result.timeSeconds));
+    if (timeText === null) return;
+    const distanceText = window.prompt("Correct distance in kilometres:", String(result.distanceKm || 2));
+    if (distanceText === null) return;
+    const dateText = window.prompt("Correct date (YYYY-MM-DD):", result.date || runDate);
+    if (dateText === null) return;
+    const parts = String(timeText).trim().split(":").map(Number);
+    const seconds = parts.length === 2 ? parts[0] * 60 + parts[1] : Number(timeText);
+    const distanceKm = Number(distanceText);
+    if (!Number.isFinite(seconds) || seconds <= 0 || !Number.isFinite(distanceKm) || distanceKm <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(dateText)) {
+      setNotice("Invalid edit. Enter a positive time, positive distance and date in YYYY-MM-DD format.");
+      return;
+    }
+    try {
+      await updateDoc(doc(db, "results", result.id), { timeSeconds: seconds, distanceKm, date: dateText });
+      await refreshResults();
+      setNotice(`Result for ${result.runnerName} updated.`);
+    } catch (error) { setNotice(`Could not edit result: ${error.message}`); }
+  }
+
   async function removeResult(result) {
     if (!db || !isAdmin) return;
     if (!window.confirm(`Delete the result for ${result.runnerName} on ${result.date}? This cannot be undone.`)) return;
@@ -1208,13 +1240,13 @@ function App() {
               <h3>Runner management</h3>
               <p>Change a runner's current group or remove an obsolete profile. Deleting a profile keeps historical results.</p>
               <button className="outline" type="button" onClick={() => refreshRunners().then(() => setNotice("Runner list refreshed.")).catch(error => setNotice(error.message))}>Refresh runner list</button>
-              <div className="table-wrap"><table><thead><tr><th>Runner</th><th>Group</th><th>Type</th><th>Actions</th></tr></thead><tbody>
-                {allRunners.map(runner => <tr key={runner.id}><td>{runner.name}</td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
-                {!allRunners.length && <tr><td colSpan="4" className="empty">No runner profiles loaded. Sign in as an admin and refresh.</td></tr>}
+              <div className="table-wrap"><table><thead><tr><th>Runner</th><th>Group</th><th>Type</th><th>Starting 11</th><th>Actions</th></tr></thead><tbody>
+                {allRunners.map(runner => <tr key={runner.id}><td>{runner.name}</td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className={runner.starting11Badge ? "primary" : "outline"} type="button" onClick={() => toggleStarting11(runner)}>{runner.starting11Badge ? "Badge awarded ✓" : "Award Starting 11"}</button></td><td><button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
+                {!allRunners.length && <tr><td colSpan="5" className="empty">No runner profiles loaded. Sign in as an admin and refresh.</td></tr>}
               </tbody></table></div>
             </section>
             <section className="admin-summary">
-              <h3>Recent result records</h3><p>Remove an incorrect result here. Confirm carefully; deletion cannot be undone.</p>
+              <h3>Recent result records</h3><p>Edit incorrect times, distances or dates, or delete a result if it should not exist.</p>
               <div className="table-wrap"><table><thead><tr><th>Date</th><th>Runner</th><th>Group</th><th>Time</th><th>Distance</th><th></th></tr></thead><tbody>
                 {rows.slice(0,50).map(result => <tr key={result.id}><td>{result.date}</td><td>{result.runnerName}</td><td>{result.group}</td><td>{fmt(result.timeSeconds)}</td><td>{result.distanceKm || 2} km</td><td><button className="outline" type="button" onClick={() => removeResult(result)}>Delete</button></td></tr>)}
               </tbody></table></div>
