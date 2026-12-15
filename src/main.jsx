@@ -446,7 +446,7 @@ function App() {
 
       await refreshResults();
       setMyRunTime("");
-      setNotice("Your run time has been submitted.");
+      setNotice(`Your ${myActivity.toLowerCase()} activity has been submitted.`);
     } catch (error) {
       setNotice(error.message);
     }
@@ -588,15 +588,36 @@ function App() {
   const profileResults = myResults.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const profilePB = profileResults.length ? Math.min(...profileResults.map(row => Number(row.timeSeconds) || Infinity)) : null;
   const profileKm = profileResults.reduce((sum, row) => sum + (Number(row.distanceKm) || 0), 0);
-  const achievements = [
-    { title: "First Run", desc: "Log your first run", earned: profileResults.length >= 1 },
-    { title: "5 Runs Club", desc: "Log five runs", earned: profileResults.length >= 5 },
-    { title: "10K Total", desc: "Run ten kilometres in total", earned: profileKm >= 10 },
-    { title: "Personal Best", desc: "Record a personal best time", earned: profileResults.length >= 2 && profilePB < Math.max(...profileResults.map(row => Number(row.timeSeconds) || 0)) },
-    { title: "25K Total", desc: "Run 25 kilometres in total", earned: profileKm >= 25 },
-    { title: "50K Total", desc: "Run 50 kilometres in total", earned: profileKm >= 50 },
-    { title: "20 Runs Club", desc: "Log twenty runs", earned: profileResults.length >= 20 },
-    { title: "Consistency", desc: "Log five or more runs", earned: profileResults.length >= 5 }
+  const activityProgress = activityTypes.map(activity => {
+    const activityResults = profileResults.filter(row => (row.activity || "Running") === activity);
+    const activityKm = activityResults.reduce((sum, row) => sum + (Number(row.distanceKm) || 0), 0);
+    const activityTimes = activityResults.map(row => Number(row.timeSeconds) || 0).filter(value => value > 0);
+    const activityPB = activityTimes.length ? Math.min(...activityTimes) : null;
+    const hasPB = activityTimes.length >= 2 && activityPB < Math.max(...activityTimes);
+    const distanceLabel = activity === "Cycling" ? "Ride" : activity === "Walking" ? "Walk" : "Run";
+    const totalLabel = activity === "Cycling" ? "Ride" : activity === "Walking" ? "Walk" : "Run";
+    return {
+      activity,
+      results: activityResults,
+      km: activityKm,
+      achievements: [
+        { title: `First ${totalLabel}`, desc: `Log your first ${activity.toLowerCase()} activity`, earned: activityResults.length >= 1 },
+        { title: `5 ${activity} Club`, desc: `Log five ${activity.toLowerCase()} activities`, earned: activityResults.length >= 5 },
+        { title: `10 km ${activity} Total`, desc: `Complete 10 km of ${activity.toLowerCase()}`, earned: activityKm >= 10 },
+        { title: `${activity} Personal Best`, desc: `Improve your recorded time or speed record`, earned: hasPB },
+        { title: `25 km ${activity} Total`, desc: `Complete 25 km of ${activity.toLowerCase()}`, earned: activityKm >= 25 },
+        { title: `50 km ${activity} Total`, desc: `Complete 50 km of ${activity.toLowerCase()}`, earned: activityKm >= 50 },
+        { title: `20 ${activity} Club`, desc: `Log twenty ${activity.toLowerCase()} activities`, earned: activityResults.length >= 20 }
+      ]
+    };
+  });
+  const overallAchievements = [
+    { title: "All-Rounder", desc: "Log at least one run, ride and walk", earned: activityTypes.every(activity => profileResults.some(row => (row.activity || "Running") === activity)) },
+    { title: "Active 5", desc: "Log five activities of any type", earned: profileResults.length >= 5 },
+    { title: "Active 10", desc: "Log ten activities of any type", earned: profileResults.length >= 10 },
+    { title: "25 km Club", desc: "Complete 25 km across all activities", earned: profileKm >= 25 },
+    { title: "50 km Club", desc: "Complete 50 km across all activities", earned: profileKm >= 50 },
+    { title: "100 km Club", desc: "Complete 100 km across all activities", earned: profileKm >= 100 }
   ];
   const progressData = profileResults.slice().reverse().map((row, index) => ({
     run: index + 1, date: row.date, time: Number(row.timeSeconds) || 0, km: Number(row.distanceKm) || 0
@@ -992,7 +1013,7 @@ function App() {
                         onChange={event => setMyRunTime(event.target.value)}
                         required
                       />
-                      <input type="number" min="0.1" step="0.1" placeholder="Distance km" value={myRunDistance} onChange={event => setMyRunDistance(event.target.value)} required />
+                      <input type="number" min="0.1" step="0.1" aria-label="Activity distance in kilometres (defaults to 2 km, change as needed)" placeholder="Distance km (default 2, editable)" value={myRunDistance} onChange={event => setMyRunDistance(event.target.value)} required />
                       <input type="date" value={runDate} onChange={event => setRunDate(event.target.value)} required />
                       <button className="primary">Submit Activity</button>
                     </form>
@@ -1020,7 +1041,7 @@ function App() {
                             }))}
                             required
                           />
-                          <input type="number" min="0.1" step="0.1" placeholder="Distance km" value={childDistances[child.id] || "2"} onChange={event => setChildDistances(current => ({...current, [child.id]: event.target.value}))} required />
+                          <input type="number" min="0.1" step="0.1" aria-label={`${child.name} activity distance in kilometres (defaults to 2 km, change as needed)`} placeholder="Distance km (default 2, editable)" value={childDistances[child.id] || "2"} onChange={event => setChildDistances(current => ({...current, [child.id]: event.target.value}))} required />
                           <input type="date" value={runDate} onChange={event => setRunDate(event.target.value)} required />
                           <button className="primary">Submit Child Activity</button>
                         </form>
@@ -1069,9 +1090,19 @@ function App() {
                   <div className="summary-stat"><span>Personal best</span><strong>{profilePB ? fmt(profilePB) : "—"}</strong></div>
                 </section>
                 <h3><Award size={18}/> Achievements</h3>
+                <p className="small-note">Earn badges separately for running, cycling and walking, plus all-round club activity.</p>
+                <h4>All activities</h4>
                 <div className="achievement-grid">
-                  {achievements.map(item => <div className={`achievement ${item.earned ? "earned" : ""}`} key={item.title}><Award size={20}/><strong>{item.title}</strong><span>{item.desc}</span><small>{item.earned ? "Unlocked" : "Not yet earned"}</small></div>)}
+                  {overallAchievements.map(item => <div className={`achievement ${item.earned ? "earned" : ""}`} key={item.title}><Award size={20}/><strong>{item.title}</strong><span>{item.desc}</span><small>{item.earned ? "Unlocked" : "Not yet earned"}</small></div>)}
                 </div>
+                {activityProgress.map(progress => (
+                  <section className="achievement-section" key={progress.activity}>
+                    <h4>{progress.activity} badges <span className="small-note">({progress.results.length} logged · {progress.km.toFixed(1)} km)</span></h4>
+                    <div className="achievement-grid">
+                      {progress.achievements.map(item => <div className={`achievement ${item.earned ? "earned" : ""}`} key={item.title}><Award size={20}/><strong>{item.title}</strong><span>{item.desc}</span><small>{item.earned ? "Unlocked" : "Not yet earned"}</small></div>)}
+                    </div>
+                  </section>
+                ))}
                 <h3><TrendingUp size={18}/> Recent progress</h3>
                 {progressData.length >= 2 ? <div className="progress-chart"><ResponsiveContainer width="100%" height={220}><LineChart data={progressData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><Tooltip/><Line type="monotone" dataKey="time" name="Time (seconds)" stroke="#552080" strokeWidth={3}/></LineChart></ResponsiveContainer></div> : <p className="small-note">Log a couple of runs to see your progress chart here.</p>}
                 <h3><CalendarDays size={18}/> Recent activities</h3>
@@ -1104,7 +1135,7 @@ function App() {
                       {!myResults.length && (
                         <tr>
                           <td colSpan="4" className="empty">
-                            No linked results found yet.
+                            No linked activities found yet.
                           </td>
                         </tr>
                       )}
