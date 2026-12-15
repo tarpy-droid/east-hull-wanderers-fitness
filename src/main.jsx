@@ -167,6 +167,8 @@ function App() {
   const [childDistances, setChildDistances] = useState({});
   const [children, setChildren] = useState([]);
   const [allRunners, setAllRunners] = useState([]);
+  const [selectedAdminRunner, setSelectedAdminRunner] = useState(null);
+  const [runnerLoadError, setRunnerLoadError] = useState("");
   const [coachGroup, setCoachGroup] = useState("Under 9s");
   const [childTimes, setChildTimes] = useState({});
 
@@ -217,9 +219,20 @@ function App() {
 
   async function refreshRunners() {
     if (!db || !user || !isAdmin) return;
-    const snapshot = await getDocs(collection(db, "runners"));
-    setAllRunners(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
+    setRunnerLoadError("");
+    try {
+      const snapshot = await getDocs(collection(db, "runners"));
+      setAllRunners(snapshot.docs.map(item => ({ id: item.id, ...item.data() })));
+    } catch (error) {
+      setAllRunners([]);
+      setRunnerLoadError(error.message || "Could not load runner profiles.");
+      throw error;
+    }
   }
+
+  useEffect(() => {
+    if (user && isAdmin) refreshRunners().catch(() => {});
+  }, [user, isAdmin]);
 
   async function changeRunnerGroup(runnerId, nextGroup) {
     if (!db || !isAdmin || !groups.includes(nextGroup)) return;
@@ -1238,17 +1251,18 @@ function App() {
 
             <section className="admin-summary">
               <h3>Runner management</h3>
-              <p>Change a runner's current group or remove an obsolete profile. Deleting a profile keeps historical results.</p>
+              <p>Click a runner name to view their profile and result history. You can change their group, award/revoke Starting 11, or remove an obsolete profile.</p>
               <button className="outline" type="button" onClick={() => refreshRunners().then(() => setNotice("Runner list refreshed.")).catch(error => setNotice(error.message))}>Refresh runner list</button>
               <div className="table-wrap"><table><thead><tr><th>Runner</th><th>Group</th><th>Type</th><th>Starting 11</th><th>Actions</th></tr></thead><tbody>
-                {allRunners.map(runner => <tr key={runner.id}><td>{runner.name}</td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className={runner.starting11Badge ? "primary" : "outline"} type="button" onClick={() => toggleStarting11(runner)}>{runner.starting11Badge ? "Badge awarded ✓" : "Award Starting 11"}</button></td><td><button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
-                {!allRunners.length && <tr><td colSpan="5" className="empty">No runner profiles loaded. Sign in as an admin and refresh.</td></tr>}
+                {allRunners.map(runner => <tr key={runner.id}><td><button className="text-button" type="button" onClick={() => setSelectedAdminRunner(runner)}>{runner.name}</button></td><td><select value={runner.group || groups[0]} onChange={event => changeRunnerGroup(runner.id,event.target.value)}>{groups.map(g => <option key={g}>{g}</option>)}</select></td><td>{runner.isAdultRunner ? "Adult" : "Child"}</td><td><button className={runner.starting11Badge ? "primary" : "outline"} type="button" onClick={() => toggleStarting11(runner)}>{runner.starting11Badge ? "Badge awarded ✓" : "Award Starting 11"}</button></td><td><button className="outline" type="button" onClick={() => removeRunner(runner)}>Delete profile</button></td></tr>)}
+                {!allRunners.length && <tr><td colSpan="5" className="empty">{runnerLoadError ? `Could not load runner profiles: ${runnerLoadError}. Check Firestore rules allow your admin account to read runners.` : "No runner profiles loaded. Press Refresh runner list."}</td></tr>}
               </tbody></table></div>
+              {selectedAdminRunner && <div className="profile-action"><h3>{selectedAdminRunner.name} — Runner profile</h3><p>Group: {selectedAdminRunner.group || "Not assigned"} · {selectedAdminRunner.isAdultRunner ? "Adult runner" : "Child runner"} · Starting 11: {selectedAdminRunner.starting11Badge ? "Awarded" : "Not awarded"}</p><h4>Result history</h4><div className="table-wrap"><table><thead><tr><th>Date</th><th>Activity</th><th>Time</th><th>Distance</th></tr></thead><tbody>{rows.filter(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)).map(r => <tr key={r.id}><td>{r.date}</td><td>{r.activity || "Running"}</td><td>{fmt(r.timeSeconds)}</td><td>{r.distanceKm || 2} km</td></tr>)}{!rows.some(r => r.runnerId === selectedAdminRunner.id || (r.runnerName === selectedAdminRunner.name && !r.runnerId)) && <tr><td colSpan="4">No results recorded for this runner.</td></tr>}</tbody></table></div><button className="outline" type="button" onClick={() => setSelectedAdminRunner(null)}>Close runner profile</button></div>}
             </section>
             <section className="admin-summary">
               <h3>Recent result records</h3><p>Edit incorrect times, distances or dates, or delete a result if it should not exist.</p>
               <div className="table-wrap"><table><thead><tr><th>Date</th><th>Runner</th><th>Group</th><th>Time</th><th>Distance</th><th></th></tr></thead><tbody>
-                {rows.slice(0,50).map(result => <tr key={result.id}><td>{result.date}</td><td>{result.runnerName}</td><td>{result.group}</td><td>{fmt(result.timeSeconds)}</td><td>{result.distanceKm || 2} km</td><td><button className="outline" type="button" onClick={() => removeResult(result)}>Delete</button></td></tr>)}
+                {rows.slice(0,50).map(result => <tr key={result.id}><td>{result.date}</td><td>{result.runnerName}</td><td>{result.group}</td><td>{fmt(result.timeSeconds)}</td><td>{result.distanceKm || 2} km</td><td><button className="outline" type="button" onClick={() => editResult(result)}>Edit</button> <button className="outline" type="button" onClick={() => removeResult(result)}>Delete</button></td></tr>)}
               </tbody></table></div>
             </section>
             <div className="admin-summary"><h3>Current data</h3><p>{rows.length} result records · {activeRunners} runners · {totalKm.toFixed(1)} km recorded</p><p>Admin access requires your email in VITE_ADMIN_EMAILS and suitable Firestore rules.</p></div>
