@@ -71,6 +71,8 @@ const app = firebaseReady ? initializeApp(firebaseConfig) : null;
 const auth = app ? getAuth(app) : null;
 const db = app ? getFirestore(app) : null;
 
+const activityTypes = ["Running", "Cycling", "Walking"];
+
 const groups = [
   "Under 9s",
   "Under 10s",
@@ -158,6 +160,9 @@ function App() {
   const [myRunnerGroup, setMyRunnerGroup] = useState("Mens");
   const [myRunTime, setMyRunTime] = useState("");
   const [myRunDistance, setMyRunDistance] = useState("2");
+  const [myActivity, setMyActivity] = useState("Running");
+  const [selectedActivity, setSelectedActivity] = useState("Running");
+  const [childActivities, setChildActivities] = useState({});
   const [childDistances, setChildDistances] = useState({});
   const [children, setChildren] = useState([]);
   const [allRunners, setAllRunners] = useState([]);
@@ -431,6 +436,7 @@ function App() {
         runnerUid: user.uid,
         runnerName: runner.name,
         group: runner.group,
+        activity: myActivity,
         timeSeconds: seconds,
         distanceKm: Number(myRunDistance) || 2,
         date: runDate,
@@ -465,6 +471,7 @@ function App() {
         runnerUid: user.uid,
         runnerName: runner.name,
         group: runner.group,
+        activity: childActivities[runner.id] || "Running",
         timeSeconds: seconds,
         distanceKm: Number(childDistances[runner.id]) || 2,
         date: runDate,
@@ -542,15 +549,15 @@ function App() {
 
   // Overall leaderboard: each runner's best time counts once.
   const leaderboard = useMemo(() => {
-    const filtered =
-      selectedGroup === "Overall Club"
-        ? rows
-        : rows.filter(row => row.group === selectedGroup);
+    const filtered = rows.filter(row =>
+      (row.activity || "Running") === selectedActivity &&
+      (selectedGroup === "Overall Club" || row.group === selectedGroup)
+    );
 
     const personalBests = new Map();
 
     filtered.forEach(row => {
-      const key = `${row.runnerName}-${row.group}`;
+      const key = `${row.runnerName}-${row.group}-${row.activity || "Running"}-${row.distanceKm || 2}`;
 
       const previous = personalBests.get(key);
 
@@ -665,9 +672,7 @@ function App() {
                 </h1>
 
                 <p>
-                  Our club fitness programme. Track your times,
-                  celebrate your progress and chase your personal
-                  best across our running challenges.
+                  Our club fitness programme. Track running, cycling and walking, celebrate your progress and chase your personal bests.
                 </p>
 
                 <div className="hero-actions">
@@ -698,12 +703,12 @@ function App() {
 
             <section className="stats club-live-stats">
               <div><Footprints /><strong>{totalKm.toFixed(1)} km</strong><span>Total club distance</span></div>
-              <div><Timer /><strong>{Math.round(totalMinutes)} mins</strong><span>Total running time</span></div>
+              <div><Timer /><strong>{Math.round(totalMinutes)} mins</strong><span>Total activity time logged</span></div>
               <div><Activity /><strong>{totalRuns}</strong><span>Runs logged</span></div>
               <div><Users /><strong>{activeRunners}</strong><span>Active runners</span></div>
             </section>
             <section className="challenge-strip">
-              <div><span className="eyebrow">CLUB CHALLENGE</span><h3>East Hull goes further</h3><p>Every run adds to our shared club distance. Help us build the total together.</p></div>
+              <div><span className="eyebrow">CLUB CHALLENGE</span><h3>East Hull goes further</h3><p>Every activity adds to our shared club distance. Help us build the total together.</p></div>
               <div className="challenge-total"><strong>{totalKm.toFixed(1)} km</strong><span>logged so far</span><div style={{height:10,background:"#e8e1ef",borderRadius:20,overflow:"hidden",marginTop:10}}><div style={{height:"100%",width:`${Math.min(100,totalKm/1000*100)}%`,background:"#552080",borderRadius:20}} /></div><small>{Math.min(100,Math.round(totalKm/1000*100))}% of 1,000 km club target</small></div>
             </section>
 
@@ -770,16 +775,20 @@ function App() {
 
         {page === "results" && (
           <section className="content-panel">
-            <span className="eyebrow">CLUB PERSONAL BESTS</span>
+            <span className="eyebrow">CLUB ACTIVITY PERSONAL BESTS</span>
             <h2>Leaderboards</h2>
 
             <p>
-              The Overall Club leaderboard ranks each runner's
-              best recorded time once. Select a group to view
-              its personal bests.
+              Choose an activity and group. Each runner's best time for that activity and distance is shown.
             </p>
 
             <div className="filters">
+              <label>
+                Activity
+                <select value={selectedActivity} onChange={event => setSelectedActivity(event.target.value)}>
+                  {activityTypes.map(activity => <option key={activity}>{activity}</option>)}
+                </select>
+              </label>
               <label>
                 Leaderboard
                 <select
@@ -809,7 +818,8 @@ function App() {
                     <th>Position</th>
                     <th>Runner</th>
                     <th>Group</th>
-                    <th>Personal Best</th>
+                    <th>Best Time</th>
+                    <th>Distance</th>
                     <th>Date</th>
                   </tr>
                 </thead>
@@ -827,9 +837,8 @@ function App() {
 
                       <td>{row.runnerName}</td>
                       <td>{row.group}</td>
-                      <td className="time">
-                        {fmt(row.timeSeconds)}
-                      </td>
+                      <td className="time">{fmt(row.timeSeconds)}</td>
+                      <td>{Number(row.distanceKm || 2).toFixed(1)} km</td>
                       <td>{row.date}</td>
                     </tr>
                   ))}
@@ -837,7 +846,7 @@ function App() {
                   {!leaderboard.length && (
                     <tr>
                       <td colSpan="5" className="empty">
-                        No results recorded yet.
+                        No results recorded for this activity and group yet.
                       </td>
                     </tr>
                   )}
@@ -974,15 +983,18 @@ function App() {
                   <>
                     <h3>Submit Your Own Time</h3>
                     <form className="inline-form" onSubmit={submitMyTime}>
+                      <select value={myActivity} onChange={event => setMyActivity(event.target.value)} aria-label="Activity">
+                        {activityTypes.map(activity => <option key={activity}>{activity}</option>)}
+                      </select>
                       <input
-                        placeholder="Your time (e.g. 10:42)"
+                        placeholder="Duration (e.g. 10:42)"
                         value={myRunTime}
                         onChange={event => setMyRunTime(event.target.value)}
                         required
                       />
                       <input type="number" min="0.1" step="0.1" placeholder="Distance km" value={myRunDistance} onChange={event => setMyRunDistance(event.target.value)} required />
                       <input type="date" value={runDate} onChange={event => setRunDate(event.target.value)} required />
-                      <button className="primary">Submit Time</button>
+                      <button className="primary">Submit Activity</button>
                     </form>
                   </>
                 )}
@@ -996,8 +1008,11 @@ function App() {
                         <h3>{child.name}</h3>
                         <p>Group: {child.group}</p>
                         <form className="inline-form" onSubmit={event => submitChildTime(child, event)}>
+                          <select value={childActivities[child.id] || "Running"} onChange={event => setChildActivities(current => ({...current, [child.id]: event.target.value}))} aria-label={`${child.name} activity`}>
+                            {activityTypes.map(activity => <option key={activity}>{activity}</option>)}
+                          </select>
                           <input
-                            placeholder="Child's time (e.g. 10:42)"
+                            placeholder="Duration (e.g. 10:42)"
                             value={childTimes[child.id] || ""}
                             onChange={event => setChildTimes(current => ({
                               ...current,
@@ -1007,7 +1022,7 @@ function App() {
                           />
                           <input type="number" min="0.1" step="0.1" placeholder="Distance km" value={childDistances[child.id] || "2"} onChange={event => setChildDistances(current => ({...current, [child.id]: event.target.value}))} required />
                           <input type="date" value={runDate} onChange={event => setRunDate(event.target.value)} required />
-                          <button className="primary">Submit Child's Time</button>
+                          <button className="primary">Submit Child Activity</button>
                         </form>
                       </div>
                     ))}
@@ -1049,7 +1064,7 @@ function App() {
                 </p>
 
                 <section className="runner-summary">
-                  <div className="summary-stat"><span>Total runs</span><strong>{profileResults.length}</strong></div>
+                  <div className="summary-stat"><span>Activities logged</span><strong>{profileResults.length}</strong></div>
                   <div className="summary-stat"><span>Distance</span><strong>{profileKm.toFixed(1)} km</strong></div>
                   <div className="summary-stat"><span>Personal best</span><strong>{profilePB ? fmt(profilePB) : "—"}</strong></div>
                 </section>
@@ -1059,7 +1074,7 @@ function App() {
                 </div>
                 <h3><TrendingUp size={18}/> Recent progress</h3>
                 {progressData.length >= 2 ? <div className="progress-chart"><ResponsiveContainer width="100%" height={220}><LineChart data={progressData}><CartesianGrid strokeDasharray="3 3"/><XAxis dataKey="date"/><YAxis/><Tooltip/><Line type="monotone" dataKey="time" name="Time (seconds)" stroke="#552080" strokeWidth={3}/></LineChart></ResponsiveContainer></div> : <p className="small-note">Log a couple of runs to see your progress chart here.</p>}
-                <h3><CalendarDays size={18}/> Recent runs</h3>
+                <h3><CalendarDays size={18}/> Recent activities</h3>
                 <div className="recent-runs">{profileResults.slice(0,5).map(row => <div className="activity-row" key={row.id}><div><strong>{row.date}</strong><span>{row.distanceKm || 2} km</span></div><strong className="time">{fmt(row.timeSeconds)}</strong></div>)}</div>
                 <h3>My Results</h3>
 
