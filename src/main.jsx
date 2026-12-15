@@ -43,7 +43,7 @@ import {
   CartesianGrid
 } from "recharts";
 import "./style.css";
-import clubLogo from "../east-hull-logo.png";
+import clubLogo from "./east-hull-logo.png";
 const firebaseConfig = {
   apiKey: "AIzaSyAI91F6ZvlQzW2xcIFsf8wjFthtgWURvJM",
   authDomain: "east-hull-wanderers-fitness.firebaseapp.com",
