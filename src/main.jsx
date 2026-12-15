@@ -987,11 +987,6 @@ function App() {
               {publicAchievementList.map(badge => <div className={`achievement ${badge.earned ? "earned" : ""}`} key={badge.title}><Award size={20}/><strong>{badge.title}</strong><span>{badge.desc}</span><small>{badge.earned ? (badge.date ? `Earned ${badge.date}` : "Unlocked") : "Not yet earned"}</small></div>)}
             </div>
             
-              <div className={`achievement ${publicRunnerResults.length >= 1 ? "earned" : ""}`}><Award size={20}/><strong>First Activity</strong><span>Log your first club activity</span><small>{publicRunnerResults.length >= 1 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerResults.length >= 5 ? "earned" : ""}`}><Award size={20}/><strong>Active 5</strong><span>Log five club activities</span><small>{publicRunnerResults.length >= 5 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerKm >= 25 ? "earned" : ""}`}><Award size={20}/><strong>25 km Club</strong><span>Complete 25 km across activities</span><small>{publicRunnerKm >= 25 ? "Unlocked" : "Not yet earned"}</small></div>
-              <div className={`achievement ${publicRunnerKm >= 50 ? "earned" : ""}`}><Award size={20}/><strong>50 km Club</strong><span>Complete 50 km across activities</span><small>{publicRunnerKm >= 50 ? "Unlocked" : "Not yet earned"}</small></div>
-            </div>
             
 </section>
         )}
